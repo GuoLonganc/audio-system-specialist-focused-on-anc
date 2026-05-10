@@ -6,8 +6,8 @@ Last updated: 2026-05-08
 
 This project currently frames ANC as environment-aware profile selection. To move closer to true active noise control, the most practical path is:
 
-1. Reproduce a classical feedforward FxLMS baseline in simulation.
-2. Add realistic constraints: secondary-path mismatch, broadband noise, nonlinear loudspeaker behavior, and latency.
+1. Reproduce a classical feedforward FxLMS / normalized FxLMS baseline in simulation.
+2. Add realistic constraints: measured or headphone-shaped primary and secondary paths, secondary-path mismatch, broadband noise, nonlinear loudspeaker behavior, and latency.
 3. Reproduce a recent neural ANC idea on top of the same simulation harness.
 
 ## Recommended paper stack
@@ -18,7 +18,14 @@ This project currently frames ANC as environment-aware profile selection. To mov
 - Year: 2023
 - Link: https://link.springer.com/article/10.1186/s13634-023-01088-x
 - Why it matters: FxLMS is still the baseline that most ANC papers need to beat. This is the right starting point for a credible reproduction because it gives us the standard signal flow and the common efficiency variants.
-- Reproduction target: single-channel feedforward FxLMS with primary path, secondary path, estimated secondary path, residual-error curve, and noise-reduction metric.
+- Reproduction target: single-channel feedforward normalized FxLMS with primary path, secondary path, estimated secondary path, residual-error curve, and noise-reduction metric.
+
+### 1a. Headphone acoustic paths
+
+- Dataset: RWTH Aachen PANDAR database.
+- Device context: measured primary, secondary, and feedback paths for a Bose QC20 in-ear ANC headphone.
+- Link: https://www.iks.rwth-aachen.de/en/research/tools-downloads/databases/paths-for-active-noise-cancellation-development-and-research/
+- Reproduction target: use the measured MAT files when available under `data/raw/pandar/`; otherwise use a deterministic QC20-like fallback with sealed, leaky, and shallow-fit profiles.
 
 ### 2. Deep ANC
 
@@ -53,7 +60,7 @@ This project currently frames ANC as environment-aware profile selection. To mov
 
 ## Suggested first reproduction
 
-Start with `src/fxlms_sim.py`.
+Start with `src/fxlms_sim.py` and `src/acoustic_paths.py`.
 
 Expected outputs:
 
@@ -69,7 +76,7 @@ Metrics:
 
 Success criteria for the first pass:
 
-- residual error decreases over time
+- residual error decreases over time with normalized FxLMS
 - dB reduction is positive and stable across at least two noise types
 - secondary-path mismatch can visibly degrade performance
 

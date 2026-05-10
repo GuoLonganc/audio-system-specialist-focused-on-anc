@@ -134,6 +134,29 @@ Before calling this project "done", aim to have:
 - export a tiny model for edge inference discussion
 - add a short demo notebook
 
+## Headphone ANC simulation
+
+The repository now includes a single-channel feedforward headphone ANC simulation in
+`src/fxlms_sim.py`. It defaults to normalized filtered-x LMS (`nfxlms`), which is
+usually more practical than fixed-step FxLMS because the update is scaled by the
+filtered-reference signal energy:
+
+```bash
+python src/fxlms_sim.py --output-stem nfxlms_headphone_engine
+python src/fxlms_sim.py --noise-kind broadband --headphone-profile leaky --output-stem nfxlms_headphone_broadband_leaky
+```
+
+The acoustic path layer is in `src/acoustic_paths.py`. It looks first for local
+RWTH Aachen PANDAR MAT files under `data/raw/pandar/`; PANDAR contains measured
+primary, secondary, and feedback paths for a Bose QC20 in-ear ANC headphone. If
+those files are not present, the simulation falls back to reproducible QC20-like
+FIRs shaped around the same in-ear ANC measurement context, with selectable fit
+profiles: `sealed`, `leaky`, and `shallow_fit`.
+
+Use `--algorithm fxlms` to compare against fixed-step FxLMS, `--path-source random`
+for the older random FIR baseline, or `--path-source qc20_synthetic` to force the
+headphone-shaped fallback.
+
 ## Interview message
 
 The key message is:
