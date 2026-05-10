@@ -61,12 +61,39 @@ Design intent:
 - Predict scene context rather than directly generating anti-noise
 - Leave room for later CRNN, TCN, tiny conformer, quantization, or ONNX/TorchScript export work
 
+### Visualize and Control the AI Model
+
+The CNN is now configurable so a user can see how architecture choices change the network before running a full training job. The main controls are:
+
+- `--conv-channels`: comma-separated convolution widths. The number of entries controls the number of CNN blocks, e.g. `8,16` creates two convolution blocks and `16,32,64,96` creates four.
+- `--classifier-hidden`: optional comma-separated dense hidden layer widths after global average pooling, e.g. `128` or `128,64`.
+- `--dropout`: dropout applied after dense hidden layers.
+
+Generate a visual architecture diagram and parameter summary:
+
+```bash
+python src/visualize_model.py --num-classes 4 --conv-channels 16,32,64 --classifier-hidden 128 --dropout 0.2
+```
+
+Try a smaller edge-oriented version:
+
+```bash
+python src/visualize_model.py --num-classes 4 --conv-channels 8,16 --output outputs/figures/model_architecture_tiny.png
+```
+
+Use the same architecture controls from the training entrypoint:
+
+```bash
+python src/train.py --conv-channels 16,32,64,96 --classifier-hidden 128,64 --dropout 0.2
+```
+
 Related code:
 
-- `src/model.py`: small audio CNN
+- `src/model.py`: configurable audio CNN, layer parsing, parameter summary, and diagram renderer
+- `src/visualize_model.py`: CLI for generating a model architecture visualization
 - `src/features.py`: waveform to log-mel feature extraction
 - `src/dataset.py`: dataset wrapper
-- `src/train.py`: training entrypoint placeholder
+- `src/train.py`: training entrypoint with model layer controls
 - `src/evaluate.py`: profile mapping example
 
 ## ANC Profile Mapping
