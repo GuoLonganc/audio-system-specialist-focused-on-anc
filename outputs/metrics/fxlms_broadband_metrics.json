@@ -1,0 +1,16 @@
+{
+  "config": {
+    "sample_rate": 16000,
+    "duration_seconds": 6.0,
+    "control_filter_taps": 96,
+    "step_size": 0.0008,
+    "window_samples": 1024,
+    "secondary_path_mismatch": 0.08,
+    "noise_kind": "broadband",
+    "seed": 42
+  },
+  "input_rms": 0.8905951046280007,
+  "residual_rms": 0.5537923237999306,
+  "reduction_db": 4.126667439349016,
+  "final_weight_l2": 0.7966899323513023
+}
