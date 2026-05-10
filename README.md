@@ -2,7 +2,7 @@
 
 `Noise Environment Classification for Adaptive ANC Profile Selection`
 
-This repository is an ANC-oriented audio AI project focused on a realistic headphone / earbud use case: using a lightweight model to understand the current noise environment and support adaptive ANC profile selection.
+This repository is an ANC-oriented audio AI project focused on a realistic headphone / earbud use case: using a lightweight model to understand the current noise environment and support adaptive ANC profile selection. It combines that environment-awareness front end with a normalized FxLMS headphone ANC simulation so the project stays connected to the actual control problem.
 
 The project does not claim to replace classical ANC with a black-box model. Instead, it frames AI as an environment-awareness front end. The classical ANC controller remains responsible for low-latency anti-noise generation and residual-error control.
 
@@ -31,7 +31,7 @@ flowchart LR
     D --> E["Scene label<br/>bus / metro / park / traffic"]
     E --> F["Profile mapping<br/>scene -> ANC profile"]
     F --> G["ANC strategy selection<br/>attenuation / comfort / safety"]
-    G --> H["Classical ANC controller<br/>FxLMS / hybrid / neural ANC"]
+    G --> H["Classical ANC controller<br/>normalized FxLMS"]
     H --> I["Speaker anti-noise output"]
     I --> J["Error mic<br/>residual noise"]
     J --> H
@@ -82,9 +82,9 @@ Scene predictions are mapped to a small number of ANC profiles. This keeps the A
 
 The mapping lives in `src/anc_profiles.py`.
 
-## ANC Principle Path
+## ANC Control Path
 
-To keep the project close to ANC itself, the repository includes a single-channel feedforward FxLMS simulation. FxLMS is a standard classical baseline for ANC systems and is useful for explaining the physical control path behind the product story.
+To keep the project close to ANC itself, the repository includes a single-channel feedforward headphone ANC simulation using normalized filtered-x LMS. Normalized FxLMS keeps the standard ANC signal flow, but scales each adaptive-filter update by the filtered-reference energy, which makes the simulation more robust when the reference-noise level changes.
 
 ```mermaid
 flowchart LR
@@ -100,41 +100,27 @@ flowchart LR
 
     X --> SHAT["Estimated S_hat(z)"]
     SHAT --> XF["filtered-x"]
-    XF --> UPDATE["LMS update"]
+    XF --> UPDATE["normalized LMS update"]
     E --> UPDATE
     UPDATE --> W
 ```
 
-The FxLMS simulation highlights practical ANC concerns:
+The normalized FxLMS simulation highlights practical ANC concerns:
 
 - Anti-noise passes through the speaker and acoustic secondary path before reaching the ear
 - The adaptive update must use filtered reference noise, not only the raw reference signal
+- Normalization improves step-size robustness when the reference signal level changes
 - Secondary-path mismatch can degrade convergence and stability
 - Latency and causality are core constraints for real headphone ANC
 
 Current simulation artifacts:
 
-- `src/fxlms_sim.py`: engine-like and low-frequency broadband noise generation, primary path, secondary path, and FxLMS / normalized FxLMS update
+- `src/fxlms_sim.py`: engine-like and low-frequency broadband noise generation, primary path, secondary path, and normalized FxLMS update
 - `src/acoustic_paths.py`: PANDAR-aware headphone acoustic paths with QC20-like fallback paths
-- `outputs/figures/fxlms_baseline.png`: engine-like noise residual curve
-- `outputs/figures/fxlms_broadband.png`: broadband-noise experiment figure
-- `outputs/metrics/fxlms_baseline_metrics.json`: baseline metrics
 - `outputs/figures/nfxlms_headphone_engine.png`: normalized headphone ANC result
 - `outputs/figures/nfxlms_headphone_broadband_leaky.png`: normalized headphone ANC result with leaky fit
 
-Fixed-step FxLMS baseline result:
-
-| Metric | Value |
-| --- | ---: |
-| Input RMS | 0.5972 |
-| Residual RMS | 0.3849 |
-| Reduction | 3.82 dB |
-| Control filter taps | 96 |
-| Secondary-path mismatch | 0.08 |
-
-![FxLMS baseline result](outputs/figures/fxlms_baseline.png)
-
-Normalized headphone ANC results:
+Headphone ANC simulation results:
 
 | Scenario | Acoustic path profile | Algorithm | Input RMS | Residual RMS | Reduction |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -142,6 +128,13 @@ Normalized headphone ANC results:
 | Low-frequency broadband noise | Leaky QC20-like path | normalized FxLMS | 0.8754 | 0.0099 | 38.90 dB |
 
 These are simulation results, not a production headset claim. The path loader first looks for local RWTH Aachen PANDAR measured Bose QC20 paths under `data/raw/pandar/`; if those MAT files are absent, it uses deterministic QC20-like fallback FIRs shaped around the same in-ear ANC measurement context.
+
+Run the simulation:
+
+```bash
+python src/fxlms_sim.py --output-stem nfxlms_headphone_engine
+python src/fxlms_sim.py --noise-kind broadband --headphone-profile leaky --output-stem nfxlms_headphone_broadband_leaky
+```
 
 ![Normalized headphone ANC engine result](outputs/figures/nfxlms_headphone_engine.png)
 
@@ -195,8 +188,9 @@ Completed:
 - Scene-to-profile mapping
 - Log-mel feature extraction
 - Small CNN model definition
-- Single-channel feedforward FxLMS simulation
-- Engine-like and broadband noise simulation outputs
+- Single-channel feedforward normalized FxLMS headphone simulation
+- QC20-like sealed and leaky-fit headphone path experiments
+- Engine-like and low-frequency broadband ANC simulation outputs
 
 Remaining work:
 
@@ -268,28 +262,5 @@ Avoid claiming:
 2. Add second-stage decision features such as low-frequency energy ratio, SPL proxy, and wind flag.
 3. Add profile hysteresis to avoid rapid switching from unstable scene predictions.
 4. Train a tiny CNN / CRNN and export it with TorchScript or ONNX.
-5. Add latency, secondary-path mismatch, and nonlinear speaker experiments to the FxLMS simulation.
-6. Reproduce a simplified neural ANC controller and compare it with FxLMS in the same simulation harness.
-
-## Headphone ANC simulation
-
-The repository now includes a single-channel feedforward headphone ANC simulation in
-`src/fxlms_sim.py`. It defaults to normalized filtered-x LMS (`nfxlms`), which is
-usually more practical than fixed-step FxLMS because the update is scaled by the
-filtered-reference signal energy:
-
-```bash
-python src/fxlms_sim.py --output-stem nfxlms_headphone_engine
-python src/fxlms_sim.py --noise-kind broadband --headphone-profile leaky --output-stem nfxlms_headphone_broadband_leaky
-```
-
-The acoustic path layer is in `src/acoustic_paths.py`. It looks first for local
-RWTH Aachen PANDAR MAT files under `data/raw/pandar/`; PANDAR contains measured
-primary, secondary, and feedback paths for a Bose QC20 in-ear ANC headphone. If
-those files are not present, the simulation falls back to reproducible QC20-like
-FIRs shaped around the same in-ear ANC measurement context, with selectable fit
-profiles: `sealed`, `leaky`, and `shallow_fit`.
-
-Use `--algorithm fxlms` to compare against fixed-step FxLMS, `--path-source random`
-for the older random FIR baseline, or `--path-source qc20_synthetic` to force the
-headphone-shaped fallback.
+5. Add latency, secondary-path mismatch, and nonlinear speaker experiments to the normalized FxLMS simulation.
+6. Reproduce a simplified neural ANC controller and compare it with normalized FxLMS in the same simulation harness.
