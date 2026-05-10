@@ -1,141 +1,255 @@
-# ANC-Oriented Audio ML Project Template
-
-This repository is a practical template for an ANC-adjacent audio ML project:
+# ANC-Oriented Audio AI Project
 
 `Noise Environment Classification for Adaptive ANC Profile Selection`
 
-The goal is not to build a full production ANC stack. The goal is to build a believable, interview-ready prototype for:
+This repository is an ANC-oriented audio AI project focused on a realistic headphone / earbud use case: using a lightweight model to understand the current noise environment and support adaptive ANC profile selection.
 
-- audio MLE roles
-- applied ML roles in audio, speech, and edge ML
-- ANC / audio algorithm roles at Apple and similar companies
+The project does not claim to replace classical ANC with a black-box model. Instead, it frames AI as an environment-awareness front end. The classical ANC controller remains responsible for low-latency anti-noise generation and residual-error control.
 
-## Project idea
+## Project Focus
 
-This project treats environment awareness as a front-end module for adaptive ANC.
+In a real TWS earbud or headphone system, ANC performance depends on more than the controller alone:
 
-Pipeline:
+- Noise type: subway rumble, bus engine noise, traffic, speech, mall ambience, wind-like broadband noise
+- Acoustic conditions: fit, leakage, user motion, and ear-canal coupling
+- System constraints: latency, power, model size, stability, and comfort
+- Product behavior: cancellation strength, safety awareness, transparency-mode transitions, and profile switching
 
-1. Ingest short environmental audio segments
-2. Extract lightweight time-frequency features
-3. Classify the noise environment
-4. Map the predicted environment to an ANC profile
-5. Evaluate both ML metrics and deployment-oriented constraints
+This project positions the AI model as:
 
-Example ANC profiles:
+> An environment-awareness module for adaptive ANC support, not a complete end-to-end ANC controller.
 
-- `transit`: stronger low-frequency suppression
-- `urban_outdoor`: balanced suppression for traffic-like environments
-- `indoor_public`: balanced mode for speech-rich public spaces
-- `quiet_comfort`: lower aggressiveness for comfort and naturalness
+The model classifies short environmental audio segments and maps the predicted scene to a small set of ANC operating profiles. The ANC controller can then use that context to choose a more appropriate strategy.
 
-## Why this project is good for your background
+## System Overview
 
-- It stays close to ANC rather than generic ML.
-- It is credible for TWS / earbuds / wearable audio.
-- It lets you talk about latency, power, comfort, and product tradeoffs.
-- It avoids pretending you built a full end-to-end closed-loop ANC system without hardware.
+```mermaid
+flowchart LR
+    A["External reference mic"] --> B["Short audio window<br/>1s mono audio"]
+    B --> C["Log-mel features<br/>64 mel bins"]
+    C --> D["SmallAudioCNN<br/>scene classifier"]
+    D --> E["Scene label<br/>bus / metro / park / traffic"]
+    E --> F["Profile mapping<br/>scene -> ANC profile"]
+    F --> G["ANC strategy selection<br/>attenuation / comfort / safety"]
+    G --> H["Classical ANC controller<br/>FxLMS / hybrid / neural ANC"]
+    H --> I["Speaker anti-noise output"]
+    I --> J["Error mic<br/>residual noise"]
+    J --> H
+```
 
-## Suggested datasets
+This architecture is closer to a product system than a standalone audio classifier: AI provides context, while the ANC loop remains a real-time control problem.
 
-Primary recommendation:
+## AI Model Path
 
-- TAU Urban Acoustic Scenes 2022 Mobile
+The current AI baseline uses a small CNN over log-mel spectrogram features.
 
-Optional lighter alternatives:
+```mermaid
+flowchart TD
+    A["Raw audio<br/>16 kHz mono"] --> B["Mel spectrogram<br/>n_fft=512, hop=160"]
+    B --> C["Log compression"]
+    C --> D["Conv2d 1 -> 16<br/>ReLU + MaxPool"]
+    D --> E["Conv2d 16 -> 32<br/>ReLU + MaxPool"]
+    E --> F["Conv2d 32 -> 64<br/>ReLU + GlobalAvgPool"]
+    F --> G["Linear classifier"]
+    G --> H["Noise scene prediction"]
+```
 
-- ESC-50
-- UrbanSound8K
+Design intent:
 
-## Suggested 4-week plan
+- Keep the model small enough for edge / earbud deployment discussion
+- Use time-frequency features that preserve low-frequency rumble and broadband-noise differences
+- Predict scene context rather than directly generating anti-noise
+- Leave room for later CRNN, TCN, tiny conformer, quantization, or ONNX/TorchScript export work
 
-### Week 1
+Related code:
 
-- Read enough about ASC to define the task clearly
-- Pick dataset and labels
-- Write the first version of your problem statement
-- Implement preprocessing and feature extraction
+- `src/model.py`: small audio CNN
+- `src/features.py`: waveform to log-mel feature extraction
+- `src/dataset.py`: dataset wrapper
+- `src/train.py`: training entrypoint placeholder
+- `src/evaluate.py`: profile mapping example
 
-### Week 2
+## ANC Profile Mapping
 
-- Train a baseline classifier
-- Save metrics and confusion matrix
-- Create the environment-to-ANC-profile mapping
+Scene predictions are mapped to a small number of ANC profiles. This keeps the AI output interpretable and avoids giving the model direct control over high-risk closed-loop filter parameters.
 
-### Week 3
+| Scene examples | Profile | Practical motivation |
+| --- | --- | --- |
+| `bus`, `metro`, `tram` | `transit` | Stronger low-frequency-oriented cancellation for steady rumble |
+| `street_traffic`, `street_pedestrian`, `public_square` | `urban_outdoor` | Balanced outdoor suppression with caution around safety-relevant sounds |
+| `airport`, `shopping_mall`, `metro_station` | `indoor_public` | Balanced suppression for speech-rich, reflective indoor spaces |
+| `park` | `quiet_comfort` | Lower aggressiveness for naturalness and listening comfort |
 
-- Improve the model with simple augmentations
-- Measure model size and inference latency
-- Write down product tradeoffs and failure cases
+The mapping lives in `src/anc_profiles.py`.
 
-### Week 4
+## ANC Principle Path
 
-- Finalize README and charts
-- Prepare resume bullets
-- Prepare a 2-minute and 5-minute interview explanation
+To keep the project close to ANC itself, the repository includes a single-channel feedforward FxLMS simulation. FxLMS is a standard classical baseline for ANC systems and is useful for explaining the physical control path behind the product story.
 
-## Repository layout
+```mermaid
+flowchart LR
+    X["x(n)<br/>reference noise"] --> P["Primary path P(z)<br/>noise path"]
+    P --> D["d(n)<br/>noise at ear"]
+
+    X --> W["Adaptive control filter W(z)"]
+    W --> Y["y(n)<br/>control signal"]
+    Y --> S["Secondary path S(z)<br/>speaker + acoustic path"]
+    S --> SUM(("sum"))
+    D --> SUM
+    SUM --> E["e(n)<br/>residual error"]
+
+    X --> SHAT["Estimated S_hat(z)"]
+    SHAT --> XF["filtered-x"]
+    XF --> UPDATE["LMS update"]
+    E --> UPDATE
+    UPDATE --> W
+```
+
+The FxLMS simulation highlights practical ANC concerns:
+
+- Anti-noise passes through the speaker and acoustic secondary path before reaching the ear
+- The adaptive update must use filtered reference noise, not only the raw reference signal
+- Secondary-path mismatch can degrade convergence and stability
+- Latency and causality are core constraints for real headphone ANC
+
+Current simulation artifacts:
+
+- `src/fxlms_sim.py`: engine-like and broadband noise generation, primary path, secondary path, and FxLMS update
+- `outputs/figures/fxlms_baseline.png`: engine-like noise residual curve
+- `outputs/figures/fxlms_broadband.png`: broadband-noise experiment figure
+- `outputs/metrics/fxlms_baseline_metrics.json`: baseline metrics
+
+Baseline engine-like noise result:
+
+| Metric | Value |
+| --- | ---: |
+| Input RMS | 0.5972 |
+| Residual RMS | 0.3849 |
+| Reduction | 3.82 dB |
+| Control filter taps | 96 |
+| Secondary-path mismatch | 0.08 |
+
+![FxLMS baseline result](outputs/figures/fxlms_baseline.png)
+
+## Realistic ANC Application Story
+
+A realistic product loop can be described as:
+
+1. The reference microphone captures external noise.
+2. A lightweight AI model classifies the current environment from a short audio window.
+3. The system maps the predicted scene to an ANC profile such as stronger low-frequency suppression, balanced outdoor mode, or quiet-comfort mode.
+4. The real-time ANC controller continues generating anti-noise and adapting from error-microphone feedback.
+5. Product logic monitors model confidence, profile-switching frequency, comfort, and failure cases.
+
+This is more ANC-relevant than a generic audio classifier because the model output is placed inside a controllable audio-system architecture.
+
+## Repository Layout
 
 ```text
 .
 ├── README.md
 ├── requirements.txt
 ├── docs
+│   ├── literature_review.md
 │   ├── project_brief.md
 │   ├── resume_interview_notes.md
 │   └── weekly_plan.md
-├── data
-│   ├── raw
-│   └── processed
 ├── experiments
 │   └── experiment_log.md
 ├── outputs
 │   ├── figures
-│   ├── metrics
-│   └── models
+│   └── metrics
 └── src
     ├── anc_profiles.py
     ├── config.py
     ├── dataset.py
+    ├── evaluate.py
     ├── features.py
+    ├── fxlms_sim.py
     ├── model.py
-    ├── train.py
-    └── evaluate.py
+    └── train.py
 ```
 
-## Recommended project framing
+## Current Status
 
-When you describe this project, say:
+Completed:
 
-`I built an ANC-oriented environmental awareness front end for adaptive profile selection under TWS-like constraints.`
+- ANC-oriented project framing
+- Scene-to-profile mapping
+- Log-mel feature extraction
+- Small CNN model definition
+- Single-channel feedforward FxLMS simulation
+- Engine-like and broadband noise simulation outputs
+
+Remaining work:
+
+- Integrate a real dataset such as TAU Urban Acoustic Scenes 2022 Mobile
+- Implement the full training loop, validation split, and confusion matrix export
+- Compare a rule-based baseline with the CNN classifier
+- Add model size, inference latency, and quantization discussion
+- Connect environment classification more directly to controller / profile selection experiments
+
+## Suggested Dataset
+
+Primary recommendation:
+
+- TAU Urban Acoustic Scenes 2022 Mobile
+
+Lighter alternatives:
+
+- ESC-50
+- UrbanSound8K
+
+Suggested scene-to-profile grouping:
+
+- `airport`, `shopping_mall`, `metro_station` -> `indoor_public`
+- `street_pedestrian`, `public_square`, `street_traffic` -> `urban_outdoor`
+- `tram`, `bus`, `metro` -> `transit`
+- `park` -> `quiet_comfort`
+
+## Evaluation Plan
+
+AI model metrics:
+
+- Scene classification accuracy
+- Macro F1
+- Confusion matrix
+- Per-profile accuracy
+- Low-confidence and unstable-switching cases
+
+ANC application metrics:
+
+- Profile selection accuracy
+- Model size
+- Inference latency
+- Profile switching frequency
+- Qualitative failure cases
+
+ANC simulation metrics:
+
+- Input RMS before control
+- Residual RMS after convergence
+- dB noise reduction
+- Convergence curve
+- Sensitivity to secondary-path mismatch
+
+## Interview Framing
+
+Recommended phrasing:
+
+> I built an ANC-oriented environmental awareness front end for adaptive profile selection under TWS-like constraints. The AI model does not replace the classical ANC controller; it provides scene context so the system can choose a more appropriate ANC profile while respecting latency, power, comfort, and safety constraints.
 
 Avoid claiming:
 
-- that you implemented a complete production ANC controller
-- that the system directly synthesizes anti-noise
-- that the profiles represent proprietary tuning values
+- The project is a complete production-grade ANC system
+- The model directly synthesizes the final anti-noise signal
+- The profiles represent proprietary production tuning values
 
-## Minimum viable deliverables
+## Next Technical Upgrades
 
-Before calling this project "done", aim to have:
-
-- one dataset integrated
-- one baseline model trained
-- one confusion matrix
-- one mapping from scene to ANC profile
-- one short latency/model-size discussion
-- one polished README
-- two resume bullets
-
-## Nice-to-have upgrades
-
-- add a second stage using noise level or LF energy ratio
-- compare rule-based baseline vs ML classifier
-- export a tiny model for edge inference discussion
-- add a short demo notebook
-
-## Interview message
-
-The key message is:
-
-`I am not replacing classical ANC with a black box. I am using lightweight ML to add environment awareness that can support adaptive ANC decisions in a realistic product setting.`
+1. Integrate a real dataset and export a confusion matrix.
+2. Add second-stage decision features such as low-frequency energy ratio, SPL proxy, and wind flag.
+3. Add profile hysteresis to avoid rapid switching from unstable scene predictions.
+4. Train a tiny CNN / CRNN and export it with TorchScript or ONNX.
+5. Add latency, secondary-path mismatch, and nonlinear speaker experiments to the FxLMS simulation.
+6. Reproduce a simplified neural ANC controller and compare it with FxLMS in the same simulation harness.
