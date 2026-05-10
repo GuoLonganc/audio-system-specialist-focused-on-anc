@@ -114,12 +114,15 @@ The FxLMS simulation highlights practical ANC concerns:
 
 Current simulation artifacts:
 
-- `src/fxlms_sim.py`: engine-like and broadband noise generation, primary path, secondary path, and FxLMS update
+- `src/fxlms_sim.py`: engine-like and low-frequency broadband noise generation, primary path, secondary path, and FxLMS / normalized FxLMS update
+- `src/acoustic_paths.py`: PANDAR-aware headphone acoustic paths with QC20-like fallback paths
 - `outputs/figures/fxlms_baseline.png`: engine-like noise residual curve
 - `outputs/figures/fxlms_broadband.png`: broadband-noise experiment figure
 - `outputs/metrics/fxlms_baseline_metrics.json`: baseline metrics
+- `outputs/figures/nfxlms_headphone_engine.png`: normalized headphone ANC result
+- `outputs/figures/nfxlms_headphone_broadband_leaky.png`: normalized headphone ANC result with leaky fit
 
-Baseline engine-like noise result:
+Fixed-step FxLMS baseline result:
 
 | Metric | Value |
 | --- | ---: |
@@ -130,6 +133,19 @@ Baseline engine-like noise result:
 | Secondary-path mismatch | 0.08 |
 
 ![FxLMS baseline result](outputs/figures/fxlms_baseline.png)
+
+Normalized headphone ANC results:
+
+| Scenario | Acoustic path profile | Algorithm | Input RMS | Residual RMS | Reduction |
+| --- | --- | --- | ---: | ---: | ---: |
+| Engine-like low-frequency noise | Sealed QC20-like path | normalized FxLMS | 0.8986 | 0.0156 | 35.22 dB |
+| Low-frequency broadband noise | Leaky QC20-like path | normalized FxLMS | 0.8754 | 0.0099 | 38.90 dB |
+
+These are simulation results, not a production headset claim. The path loader first looks for local RWTH Aachen PANDAR measured Bose QC20 paths under `data/raw/pandar/`; if those MAT files are absent, it uses deterministic QC20-like fallback FIRs shaped around the same in-ear ANC measurement context.
+
+![Normalized headphone ANC engine result](outputs/figures/nfxlms_headphone_engine.png)
+
+![Normalized headphone ANC leaky broadband result](outputs/figures/nfxlms_headphone_broadband_leaky.png)
 
 ## Realistic ANC Application Story
 
@@ -161,6 +177,7 @@ This is more ANC-relevant than a generic audio classifier because the model outp
 │   └── metrics
 └── src
     ├── anc_profiles.py
+    ├── acoustic_paths.py
     ├── config.py
     ├── dataset.py
     ├── evaluate.py
