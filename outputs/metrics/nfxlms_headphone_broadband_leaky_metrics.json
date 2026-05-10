@@ -1,0 +1,23 @@
+{
+  "config": {
+    "sample_rate": 16000,
+    "duration_seconds": 6.0,
+    "control_filter_taps": 96,
+    "step_size": 0.02,
+    "normalization_epsilon": 0.0001,
+    "control_limit": 8.0,
+    "window_samples": 1024,
+    "secondary_path_mismatch": 0.08,
+    "noise_kind": "broadband",
+    "algorithm": "nfxlms",
+    "path_source": "auto",
+    "headphone_profile": "leaky",
+    "seed": 42
+  },
+  "input_rms": 0.8754369785811452,
+  "residual_rms": 0.009941579631128052,
+  "reduction_db": 38.895389835190855,
+  "final_weight_l2": 0.6128887052316759,
+  "path_source": "QC20-like fallback shaped from RWTH Aachen PANDAR measured Bose QC20 in-ear ANC headphone paths; MAT files were not found locally.",
+  "headphone_profile": "leaky"
+}
