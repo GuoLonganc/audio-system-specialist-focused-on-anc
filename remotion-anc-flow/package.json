@@ -1,0 +1,22 @@
+{
+  "name": "remotion-anc-flow",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "still": "remotion still src/index.ts anc-signal-flow --scale=0.25 --frame=120",
+    "render": "remotion render src/index.ts anc-signal-flow out/anc-signal-flow.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.336",
+    "@remotion/renderer": "^4.0.336",
+    "remotion": "^4.0.336",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.79",
+    "@types/react-dom": "^18.2.25",
+    "typescript": "^5.4.5"
+  }
+}
